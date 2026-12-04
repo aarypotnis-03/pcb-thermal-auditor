@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pcb-thermal-auditor"
+version = "0.1.0"
+description = "Modular CLI and core library for converting KiCad (.kicad_sch) and LTspice (.asc) schematics into thermal & fabrication feasibility Excel reports."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "xlsxwriter>=3.2.0",
+    "rich>=13.0.0",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.30.0",
+    "python-multipart>=0.0.9",
+    "spicelib>=1.4.0",
+]
+
+[project.scripts]
+pcb-thermal-auditor = "cli:main"
+
+[tool.setuptools.packages.find]
+include = ["core*"]

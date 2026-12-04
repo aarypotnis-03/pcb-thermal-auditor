@@ -1,0 +1,6 @@
+xlsxwriter>=3.2.0
+rich>=13.0.0
+fastapi>=0.115.0
+uvicorn>=0.30.0
+python-multipart>=0.0.9
+spicelib>=1.4.0

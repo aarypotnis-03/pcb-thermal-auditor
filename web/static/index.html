@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>pcb-thermal-auditor — LTspice × ANSYS Multiphysics EDA Workbench</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="workbench-shell" id="workbench-shell" data-inspector="closed">
+    <!-- 48px Top Engineering Menu / Toolbar -->
+    <header class="eda-toolbar" aria-label="Engineering Workbench Toolbar">
+      <div class="toolbar-left">
+        <div class="brand-cluster">
+          <svg class="brand-icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+            <rect x="2" y="2" width="16" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" />
+            <path d="M5 10h2.5l1.3-3.5 2.4 7 1.3-3.5H15" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span class="brand-title">pcb-thermal-auditor</span>
+          <span class="workbench-tag">LTspice × ANSYS</span>
+        </div>
+
+        <span class="toolbar-sep" aria-hidden="true"></span>
+
+        <div class="active-file-chip mono" id="active-file-chip" title="No schematic loaded">
+          No schematic loaded
+        </div>
+
+        <div class="tool-pills" id="tool-pills" aria-label="Detected EDA Tools">
+          <span class="tool-pill" id="pill-kicad" title="Checking config.json...">
+            <span class="dot dot-amber"></span>
+            <span class="tool-label">KiCad</span>
+          </span>
+          <span class="tool-pill" id="pill-ltspice" title="Checking config.json...">
+            <span class="dot dot-amber"></span>
+            <span class="tool-label">LTspice</span>
+          </span>
+          <span class="tool-pill" id="pill-ngspice" title="Checking config.json...">
+            <span class="dot dot-amber"></span>
+            <span class="tool-label">ngspice</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="toolbar-controls">
+        <input type="file" id="file-input" multiple accept=".kicad_sch,.kicad_pcb,.asc,.cir,.net,.sp,.lib,.mod,.sub,.asy,.txt,.zip" hidden />
+        <button type="button" class="btn btn-accent" id="open-file-btn" title="Upload .kicad_sch, .kicad_pcb, .asc, .cir, .lib, or .zip archive (multi-file)">
+          Upload PCB / Schematic
+        </button>
+
+        <select id="sample-select" class="ctrl-select" aria-label="Load Sample Schematic">
+          <option value="">Load Sample...</option>
+        </select>
+
+        <div class="ambient-toolbar-wrap" title="Ambient Temperature (°C)">
+          <label for="ambient-input" class="ambient-lbl">T<sub>amb</sub></label>
+          <input id="ambient-input" class="ctrl-input mono" type="number" step="0.5" min="-55" max="150" value="25" />
+          <span class="ambient-unit mono">°C</span>
+        </div>
+
+        <button id="run-btn" class="btn btn-primary" type="button" disabled>
+          <span class="spinner" id="run-spinner" hidden></span>
+          <span id="run-btn-label">Run Thermal Audit</span>
+        </button>
+
+        <button id="download-btn" class="btn btn-accent" type="button" disabled title="Export .xlsx Thermal & Fabrication Report">
+          Download .xlsx
+        </button>
+
+        <button id="download-asc-btn" class="btn btn-sec" type="button" disabled title="Download Synthesized Valid LTspice .asc Schematic">
+          Download .asc (LTspice)
+        </button>
+
+        <button id="inspector-toggle-btn" class="btn btn-sec" type="button" aria-expanded="false" title="Toggle Component Properties Inspector">
+          Inspector
+        </button>
+      </div>
+    </header>
+
+    <!-- Strict 3-Column Non-Overlapping CSS Grid Workbench -->
+    <main class="workbench-grid" id="workbench-grid">
+      <!-- Left Pane (260px): ANSYS Project Schematic Pipeline -->
+      <aside class="left-pane" aria-label="ANSYS Project Schematic Pipeline">
+        <div class="pane-header">
+          <span class="pane-title">PROJECT SCHEMATIC</span>
+          <span class="pane-badge mono" id="pipeline-status-badge">IDLE</span>
+        </div>
+
+        <div class="left-scroll">
+          <div class="pipeline-tree" id="pipeline-tree" role="list" aria-label="Analysis Workflow">
+            <button type="button" class="pipeline-step" data-step="A1" data-target-tab="schematic" role="listitem">
+              <span class="step-code mono">A1</span>
+              <span class="step-body">
+                <span class="step-title">Schematic &amp; BOM Import</span>
+                <span class="step-meta mono" id="step-meta-A1">Awaiting .kicad_sch / .asc</span>
+              </span>
+              <span class="step-icon state-idle" id="step-icon-A1" aria-hidden="true"></span>
+            </button>
+
+            <button type="button" class="pipeline-step" data-step="A2" data-target-tab="advisories" role="listitem">
+              <span class="step-code mono">A2</span>
+              <span class="step-body">
+                <span class="step-title">SPICE Netlist &amp; Rail Setup</span>
+                <span class="step-meta mono" id="step-meta-A2">Rails &amp; net extraction</span>
+              </span>
+              <span class="step-icon state-idle" id="step-icon-A2" aria-hidden="true"></span>
+            </button>
+
+            <button type="button" class="pipeline-step" data-step="A3" data-target-tab="charts" role="listitem">
+              <span class="step-code mono">A3</span>
+              <span class="step-body">
+                <span class="step-title">Headless Circuit Solver</span>
+                <span class="step-meta mono" id="step-meta-A3">Power dissipation model</span>
+              </span>
+              <span class="step-icon state-idle" id="step-icon-A3" aria-hidden="true"></span>
+            </button>
+
+            <button type="button" class="pipeline-step" data-step="A4" data-target-tab="matrix" role="listitem">
+              <span class="step-code mono">A4</span>
+              <span class="step-body">
+                <span class="step-title">Thermal Derating &amp; Tj</span>
+                <span class="step-meta mono" id="step-meta-A4">60% derating &amp; junction Tj</span>
+              </span>
+              <span class="step-icon state-idle" id="step-icon-A4" aria-hidden="true"></span>
+            </button>
+
+            <button type="button" class="pipeline-step" data-step="A5" data-target-tab="advisories" role="listitem">
+              <span class="step-code mono">A5</span>
+              <span class="step-body">
+                <span class="step-title">DFM Feasibility &amp; Excel</span>
+                <span class="step-meta mono" id="step-meta-A5">Verdict &amp; .xlsx workbook</span>
+              </span>
+              <span class="step-icon state-idle" id="step-icon-A5" aria-hidden="true"></span>
+            </button>
+          </div>
+
+          <!-- Uploaded User Boards (Session History) -->
+          <section class="sidebar-block" id="recent-uploads-block" aria-label="Uploaded User Boards">
+            <div class="sidebar-block-head">
+              <span>UPLOADED FILES</span>
+              <button type="button" class="btn btn-sec btn-xs" id="sidebar-upload-btn" title="Upload new PCB, schematic, or .zip">+ Upload</button>
+            </div>
+            <div class="recent-uploads-list" id="recent-uploads-list">
+              <div class="rails-empty mono">No custom uploads yet</div>
+            </div>
+          </section>
+
+          <!-- Auto-Detected Power Rails & Voltage Overrides -->
+          <section class="sidebar-block" id="rails-sidebar-block" aria-label="Power Rail Voltage Overrides">
+            <div class="sidebar-block-head">
+              <span>POWER RAILS (AUTO)</span>
+              <button type="button" class="btn btn-sec btn-xs" id="apply-rails-btn" disabled title="Synthesize & Re-Run LTspice with Rail Overrides">Re-Run</button>
+            </div>
+            <div class="rails-editor-list" id="rails-editor-list">
+              <div class="rails-empty mono">Load schematic to infer rails</div>
+            </div>
+          </section>
+
+          <!-- Compact ANSYS Thermal Contour Scale -->
+          <section class="sidebar-block" aria-label="ANSYS Thermal Contour Scale">
+            <div class="sidebar-block-head">
+              <span>THERMAL CONTOUR</span>
+              <span class="mono" id="contour-peak-readout">Peak: —</span>
+            </div>
+            <div class="contour-bar-wrap">
+              <div class="contour-gradient-bar" id="contour-gradient-bar">
+                <div class="contour-marker" id="contour-peak-marker" hidden></div>
+              </div>
+              <div class="contour-ticks mono">
+                <span>25°C</span>
+                <span>50°C</span>
+                <span>75°C</span>
+                <span>100°C</span>
+                <span>125°C+</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Quick Ambient Temperature Presets -->
+          <section class="sidebar-block" aria-label="Ambient Temperature Presets">
+            <div class="sidebar-block-head">
+              <span>AMBIENT PRESETS</span>
+              <span class="mono" id="sidebar-tamb-readout">25.0 °C</span>
+            </div>
+            <div class="preset-stack">
+              <button type="button" class="preset-btn active" data-temp="25">
+                <span class="preset-name">25°C Lab</span>
+                <span class="preset-sub mono">Nominal Bench</span>
+              </button>
+              <button type="button" class="preset-btn" data-temp="50">
+                <span class="preset-name">50°C Enclosure</span>
+                <span class="preset-sub mono">Sealed Chassis</span>
+              </button>
+              <button type="button" class="preset-btn" data-temp="85">
+                <span class="preset-name">85°C Automotive</span>
+                <span class="preset-sub mono">Under-Hood / Ind.</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Stackup & Derating Envelope -->
+          <section class="sidebar-block" aria-label="Solver Envelope">
+            <div class="sidebar-block-head">
+              <span>SOLVER ASSUMPTIONS</span>
+            </div>
+            <div class="assumption-grid mono">
+              <span>Copper Weight</span><span id="env-copper">1.0 oz</span>
+              <span>Board Stackup</span><span id="env-layers">2 Layers</span>
+              <span>Optimum Derating</span><span>60.0 %</span>
+              <span>Convection</span><span>Natural</span>
+            </div>
+          </section>
+        </div>
+      </aside>
+
+      <!-- Center Pane (1fr): LTspice Drafting Canvas & Analysis Tabs -->
+      <section class="center-pane" id="center-pane" aria-label="Workbench Center Workspace">
+        <!-- Inline Error Banner -->
+        <div id="error-banner" class="alert-banner" hidden>
+          <strong>Audit Error:</strong>
+          <span id="error-message"></span>
+          <button type="button" class="alert-dismiss" id="error-dismiss" aria-label="Dismiss error">×</button>
+        </div>
+
+        <!-- Empty State (LTspice Drafting Grid Landing) -->
+        <div id="empty-state" class="empty-workspace">
+          <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Drop .kicad_sch or .asc schematic">
+            <div class="dropzone-emblem">
+              <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true">
+                <path fill="none" stroke="currentColor" stroke-width="1.5" d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M12 4v11m0-11-4 4m4-4 4 4" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+            <h2>LTspice × ANSYS Multiphysics Thermal Workbench</h2>
+            <p id="selected-file-label">
+              Drop <code>.kicad_sch</code>, <code>.kicad_pcb</code>, <code>.asc</code>, <code>.cir</code>, or <code>.zip</code> project archives here (multi-file supported), or click <strong>Upload PCB / Schematic</strong>.
+            </p>
+            <div class="dropzone-sub" id="selected-file-meta">
+              Auto-pairs schematics with PCB coordinates &amp; copper pours, loads local <code>.lib</code>/<code>.sub</code> models, synthesizes LTspice simulations, and exports Excel reports.
+            </div>
+            <div class="quick-samples" id="quick-samples"></div>
+          </div>
+        </div>
+
+        <!-- Active Audit Results Workspace -->
+        <div id="results-root" class="results-root" hidden>
+          <!-- Top Fabrication Feasibility Verdict Banner & 4 KPIs -->
+          <div class="verdict-banner" id="verdict-banner">
+            <div class="verdict-top-row">
+              <div class="verdict-identity">
+                <span class="verdict-badge" id="verdict-badge">FEASIBLE</span>
+                <div class="verdict-text-group">
+                  <div class="verdict-headline" id="verdict-headline">FEASIBLE FOR FABRICATION</div>
+                  <div class="verdict-sub" id="verdict-subtitle">All components within thermal limits</div>
+                </div>
+              </div>
+              <div class="verdict-badges-right">
+                <span class="meta-pill mono" id="verdict-format-pill">—</span>
+                <span class="meta-pill mono" id="verdict-score-pill">Score: —/100</span>
+                <button type="button" class="btn btn-sec btn-xs" id="reset-overrides-btn" disabled>
+                  Reset Overrides (<span id="override-count" class="mono">0</span>)
+                </button>
+              </div>
+            </div>
+
+            <div class="kpi-strip">
+              <div class="kpi-card">
+                <span class="kpi-label">Total Power</span>
+                <span class="kpi-value mono" id="metric-power">0.000 W</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Max Junction Temp</span>
+                <span class="kpi-value mono" id="metric-hottest">—</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Derating Pass Ratio</span>
+                <span class="kpi-value mono" id="metric-passed">0 / 0</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Flagged Components</span>
+                <span class="kpi-value mono" id="metric-flagged">0</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Optional Non-Blocking Unrecognized Part Quick-Override Banner -->
+          <div class="unrecognized-banner" id="unrecognized-ic-banner" hidden>
+            <div class="unrec-left">
+              <span class="unrec-badge mono">UNRECOGNIZED IC</span>
+              <span class="unrec-msg" id="unrec-msg">Unrecognized IC(s) using quiescent estimate — enter datasheet P_diss (W) or accept estimate:</span>
+            </div>
+            <div class="unrec-inputs" id="unrec-inputs"></div>
+            <div class="unrec-actions">
+              <button type="button" class="btn btn-primary btn-xs" id="unrec-apply-btn">Apply Power &amp; Re-Run</button>
+              <button type="button" class="btn btn-sec btn-xs" id="unrec-dismiss-btn">Accept Estimate</button>
+            </div>
+          </div>
+
+          <!-- EDA Workspace Sub-Tabs -->
+          <nav class="eda-tabs" role="tablist" aria-label="Analysis Workspace Views">
+            <button type="button" class="eda-tab active" role="tab" aria-selected="true" data-tab="schematic">
+              <span>Thermal Schematic Canvas</span>
+              <span class="tab-pill mono" id="tab-count-schematic">0</span>
+            </button>
+            <button type="button" class="eda-tab" role="tab" aria-selected="false" data-tab="matrix">
+              <span>Component Thermal Matrix</span>
+              <span class="tab-pill mono" id="tab-count-matrix">0</span>
+            </button>
+            <button type="button" class="eda-tab" role="tab" aria-selected="false" data-tab="charts">
+              <span>Power &amp; Thermal Charts</span>
+            </button>
+            <button type="button" class="eda-tab" role="tab" aria-selected="false" data-tab="advisories">
+              <span>Redesign Advisories &amp; SPICE Netlist / Logs</span>
+              <span class="tab-pill mono" id="tab-count-advisories">0</span>
+            </button>
+          </nav>
+
+          <!-- Tab Panels -->
+          <div class="tab-panels">
+            <!-- Tab 1: Thermal Schematic Canvas (LTspice Style) -->
+            <section class="tab-panel active" id="panel-schematic" role="tabpanel">
+              <div class="canvas-toolbar">
+                <div class="canvas-toolbar-left">
+                  <div class="view-mode-switch" role="group" aria-label="Canvas View Mode">
+                    <button type="button" class="view-mode-btn active" id="view-mode-schematic" data-view="schematic">Schematic View</button>
+                    <button type="button" class="view-mode-btn" id="view-mode-pcb" data-view="pcb" disabled title="Upload a paired .kicad_pcb to inspect real board coordinates">PCB Layout View</button>
+                  </div>
+                  <div class="view-mode-switch pcb-layer-switch" id="pcb-layer-switch" role="group" aria-label="PCB Layer Filter" hidden>
+                    <button type="button" class="view-mode-btn active" data-layer="ALL">All</button>
+                    <button type="button" class="view-mode-btn" data-layer="F.Cu">F.Cu</button>
+                    <button type="button" class="view-mode-btn" data-layer="B.Cu">B.Cu</button>
+                  </div>
+                  <div class="rail-chips mono" id="rail-chips"></div>
+                </div>
+                <div class="canvas-toolbar-right">
+                  <label class="canvas-toggle" title="Show/Hide Schematic Wires & PCB Copper Traces">
+                    <input type="checkbox" id="toggle-wires" checked />
+                    <span>Wires / Traces</span>
+                  </label>
+                  <label class="canvas-toggle" title="Show/Hide Net Labels & Power Ports">
+                    <input type="checkbox" id="toggle-net-labels" checked />
+                    <span>Net Labels</span>
+                  </label>
+                  <label class="canvas-toggle" title="Show/Hide Component Thermal Dissipation Callouts">
+                    <input type="checkbox" id="toggle-thermal-badges" checked />
+                    <span>Thermal Badges</span>
+                  </label>
+                  <label class="canvas-toggle" title="Show/Hide ANSYS Thermal Halo Glow">
+                    <input type="checkbox" id="toggle-thermal-glow" checked />
+                    <span>Heat Glow</span>
+                  </label>
+                  <div class="zoom-group">
+                    <button type="button" class="btn btn-sec btn-xs" id="zoom-out-btn" title="Zoom Out">−</button>
+                    <span class="zoom-readout mono" id="zoom-readout">100%</span>
+                    <button type="button" class="btn btn-sec btn-xs" id="zoom-in-btn" title="Zoom In">+</button>
+                    <button type="button" class="btn btn-sec btn-xs" id="zoom-fit-btn" title="Fit to Screen">Fit</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="ltspice-viewport" id="ltspice-viewport">
+                <svg id="schematic-svg" class="schematic-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+              </div>
+
+              <div class="probe-hud mono" id="probe-hud">
+                <div class="probe-left">
+                  <span class="probe-tag">PROBE</span>
+                  <span id="probe-readout">Hover or click any component to probe dissipation, Tj, and open What-If Inspector. Wheel zoom • Drag pan.</span>
+                </div>
+                <span class="probe-coords" id="probe-coords">X: — mm | Y: — mm</span>
+              </div>
+            </section>
+
+            <!-- Tab 2: Component Thermal Matrix -->
+            <section class="tab-panel" id="panel-matrix" role="tabpanel" hidden>
+              <div class="matrix-toolbar">
+                <div class="search-box">
+                  <svg class="search-ico" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                    <path fill="currentColor" d="M10.68 11.74a6 6 0 0 1-7.922-8.982 6 6 0 0 1 8.982 7.922l3.04 3.04a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215ZM11.5 7a4.499 4.499 0 1 0-8.997 0A4.499 4.499 0 0 0 11.5 7Z" />
+                  </svg>
+                  <input id="table-search" class="matrix-search" type="search" placeholder="Search Ref, Part / Value, Package..." />
+                </div>
+
+                <div class="filter-pills" role="group" aria-label="Status Filter">
+                  <button type="button" class="filter-pill active" data-status="ALL">
+                    All <span class="mono" id="cnt-all">0</span>
+                  </button>
+                  <button type="button" class="filter-pill" data-status="FAIL">
+                    Critical <span class="mono" id="cnt-fail">0</span>
+                  </button>
+                  <button type="button" class="filter-pill" data-status="WARN">
+                    Warning <span class="mono" id="cnt-warn">0</span>
+                  </button>
+                  <button type="button" class="filter-pill" data-status="PASS">
+                    Optimal <span class="mono" id="cnt-pass">0</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="table-scroll">
+                <table class="audit-table" id="thermal-table">
+                  <thead>
+                    <tr>
+                      <th data-sort="reference">Ref <span class="sort-ind"></span></th>
+                      <th data-sort="value">Part / Value <span class="sort-ind"></span></th>
+                      <th data-sort="package">Package <span class="sort-ind"></span></th>
+                      <th class="num" data-sort="power_w">P_diss (W) <span class="sort-ind"></span></th>
+                      <th class="num" data-sort="optimum_limit_w">Optimum Limit (W) <span class="sort-ind"></span></th>
+                      <th class="num" data-sort="rated_power_w">Max Rating (W) <span class="sort-ind"></span></th>
+                      <th data-sort="power_utilization_pct">Utilization % <span class="sort-ind"></span></th>
+                      <th class="num" data-sort="estimated_temp_c">Tj (°C) <span class="sort-ind"></span></th>
+                      <th data-sort="status">Status <span class="sort-ind"></span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="thermal-tbody"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <!-- Tab 3: Power & Thermal Charts -->
+            <section class="tab-panel" id="panel-charts" role="tabpanel" hidden>
+              <div class="charts-scroll">
+                <div class="charts-grid">
+                  <article class="chart-card">
+                    <div class="chart-card-head">
+                      <div>
+                        <h3>Actual Power vs. 60% Optimum Derated Limit</h3>
+                        <p>Solid bar = P_diss (W) · Cyan dashed line = 60% Optimum Limit · Track end = 100% Max Rating</p>
+                      </div>
+                      <span class="chart-legend mono">
+                        <span class="lg-dot lg-pass"></span>&lt;60%
+                        <span class="lg-dot lg-warn"></span>60-95%
+                        <span class="lg-dot lg-fail"></span>≥95%
+                      </span>
+                    </div>
+                    <div class="chart-body" id="chart-power"></div>
+                  </article>
+
+                  <article class="chart-card">
+                    <div class="chart-card-head">
+                      <div>
+                        <h3>Estimated T<sub>J</sub> vs. Max Junction Temp</h3>
+                        <p>Bar = T<sub>J</sub> (°C) colored by ANSYS thermal contour · Vertical marker = T<sub>J,max</sub></p>
+                      </div>
+                      <span class="chart-legend mono" id="chart-temp-legend">T_amb = 25°C</span>
+                    </div>
+                    <div class="chart-body" id="chart-temp"></div>
+                  </article>
+                </div>
+              </div>
+            </section>
+
+            <!-- Tab 4: Redesign Advisories & SPICE Netlist / Logs -->
+            <section class="tab-panel" id="panel-advisories" role="tabpanel" hidden>
+              <div class="advisories-scroll">
+                <div class="adv-console-layout">
+                  <div class="adv-column">
+                    <div class="section-subhead">
+                      <h3>Engineering Redesign Advisories</h3>
+                      <span class="mono section-count" id="adv-flagged-label">0 Flagged</span>
+                    </div>
+                    <div id="advisories-list" class="advisories-list"></div>
+
+                    <div class="section-subhead" style="margin-top: 16px;">
+                      <h3>DFM / Fabrication Feasibility Checks</h3>
+                      <span class="mono section-count" id="fab-checks-label">0 Checks</span>
+                    </div>
+                    <div id="fab-checks-list" class="fab-checks-list"></div>
+                  </div>
+
+                  <div class="console-column">
+                    <div class="console-card">
+                      <div class="console-head">
+                        <span class="mono console-title" id="log-header-title">SPICE Netlist &amp; Solver Logs</span>
+                        <button type="button" class="btn btn-sec btn-xs" id="copy-logs-btn">Copy Netlist &amp; Logs</button>
+                      </div>
+                      <pre class="log-viewer mono" id="log-viewer"></pre>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Pane (320px, Collapsed by Default): Docked Component Inspector & What-If Override -->
+      <aside class="right-pane" id="inspector-pane" aria-label="Component Properties Inspector">
+        <div class="inspector-inner">
+          <div class="pane-header">
+            <div class="inspector-head-title">
+              <span class="mono inspector-ref" id="drawer-ref">—</span>
+              <span id="drawer-status-pill"></span>
+            </div>
+            <button type="button" class="btn btn-sec btn-xs" id="drawer-close" aria-label="Collapse Inspector">Close</button>
+          </div>
+
+          <div class="inspector-scroll">
+            <div id="inspector-empty" class="inspector-empty">
+              Select a component on the LTspice Schematic Canvas, Thermal Matrix, or Charts to inspect its T<sub>J</sub> formula and run What-If package overrides.
+            </div>
+
+            <div id="inspector-content" hidden>
+              <div class="inspector-part-banner">
+                <div class="inspector-part-name" id="drawer-part">—</div>
+              </div>
+
+              <!-- Thermal Color Bar Indicator -->
+              <div class="inspector-section">
+                <div class="inspector-sec-head">
+                  <span>Thermal Contour Indicator</span>
+                  <span class="mono" id="inspector-tj-badge">— °C</span>
+                </div>
+                <div class="inspector-contour-track">
+                  <div class="inspector-contour-needle" id="inspector-tj-needle"></div>
+                  <div class="inspector-tmax-pin" id="inspector-tmax-pin" title="Max Junction Temp"></div>
+                </div>
+                <div class="contour-ticks mono">
+                  <span>25°C</span>
+                  <span>50°C</span>
+                  <span>75°C</span>
+                  <span>100°C</span>
+                  <span>125°C+</span>
+                </div>
+              </div>
+
+              <!-- Live What-If Package Override -->
+              <div class="inspector-section">
+                <div class="inspector-sec-head">
+                  <span>What-If Package Override</span>
+                  <span class="modified-pill" id="drawer-modified-pill" hidden>Modified</span>
+                </div>
+                <div class="whatif-row">
+                  <select id="drawer-pkg-select" class="ctrl-select pkg-select-full mono" aria-label="Override component package"></select>
+                  <button type="button" class="btn btn-sec btn-xs" id="drawer-reset-part-btn" hidden>Reset</button>
+                </div>
+                <div class="whatif-hint" id="drawer-whatif-hint"></div>
+              </div>
+
+              <!-- Exact Tj Calculation Breakdown -->
+              <div class="inspector-section">
+                <div class="inspector-sec-head">
+                  <span>Junction Temp Equation</span>
+                </div>
+                <div class="formula-box mono" id="drawer-formula"></div>
+                <div class="kv-grid" id="drawer-kv"></div>
+              </div>
+
+              <!-- Derating Headroom -->
+              <div class="inspector-section">
+                <div class="inspector-sec-head">
+                  <span>60% Derating Headroom</span>
+                </div>
+                <div class="kv-grid" id="drawer-headroom"></div>
+              </div>
+
+              <!-- Replacement Guidance & Quick Upgrades -->
+              <div class="inspector-section">
+                <div class="inspector-sec-head">
+                  <span>Replacement Guidance</span>
+                </div>
+                <div class="guidance-box" id="drawer-guidance"></div>
+                <div class="upgrade-suggestions" id="drawer-upgrades"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

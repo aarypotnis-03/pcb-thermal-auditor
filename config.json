@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "last_discovered_at": "2026-12-04T15:35:15.174568+00:00",
+  "tools": {
+    "kicad_cli": {
+      "name": "kicad_cli",
+      "path": null,
+      "source": "not_found",
+      "version": null,
+      "needs_wine": false,
+      "wine_path": null,
+      "verified": false
+    },
+    "ltspice": {
+      "name": "ltspice",
+      "path": null,
+      "source": "not_found",
+      "version": null,
+      "needs_wine": false,
+      "wine_path": null,
+      "verified": false
+    },
+    "ngspice": {
+      "name": "ngspice",
+      "path": null,
+      "source": "not_found",
+      "version": null,
+      "needs_wine": false,
+      "wine_path": null,
+      "verified": false
+    }
+  },
+  "defaults": {
+    "ambient_temp_c": 25.0,
+    "copper_oz": 1.0,
+    "board_layers": 2,
+    "fab_profile": "standard"
+  }
+}
